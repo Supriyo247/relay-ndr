@@ -1,5 +1,6 @@
 """Single-instance pilot server. Tenant secrets never enter SQLite or logs."""
 
+import hmac
 import json
 import os
 import re
@@ -19,6 +20,23 @@ KEY = os.getenv("TMS_API_KEY", "")
 ADMIN = os.getenv("OPS_TOKEN", "")
 WAIT = int(os.getenv("REMINDER_SECONDS", "1800"))
 vault = {}
+SIGNING_KEY = secrets.token_bytes(32)
+
+
+def chat_token(i):
+    return i + "." + hmac.digest(SIGNING_KEY, i.encode(), "sha256").hex()
+
+
+def customer_view(c):
+    return dict(
+        brand=c["brand"],
+        suffix=c["awb"][-4:],
+        lang=c["lang"],
+        status=c["status"],
+        events=[e for e in c["events"] if e["who"] != "system"],
+    )
+
+
 locks = [threading.RLock() for _ in range(127)]
 
 
@@ -41,7 +59,7 @@ def load(i):
 def save(c):
     with db() as con:
         con.execute(
-            "insert or replace into cases values(?,?,?,?)",
+            "insert into cases values(?,?,?,?) on conflict(id) do update set status=excluded.status, doc=excluded.doc",
             (c["id"], c["scope"], c["status"], json.dumps(c, ensure_ascii=False)),
         )
 
@@ -140,8 +158,11 @@ def deliver(c, text):
         return ""
     if not agent.stopped(text) and c["status"] in ("closed", "resolved"):
         return ""
-    event(c, "customer", text)
-    c["replied"] = True
+    if text == "retry" and "outbox" in c:
+        event(c, "system", "Retry requested")
+    else:
+        event(c, "customer", text)
+        c["replied"] = True
 
     def check(pin):
         if c["scope"] == "demo":
@@ -274,6 +295,8 @@ class Handler(BaseHTTPRequestHandler):
         post = self.command == "POST"
         if path == "":
             return self.send(Path("index.html").read_bytes())
+        if path == "/chat":
+            return self.send(Path("chat.html").read_bytes())
         if path == "/health":
             return self.send({"ok": True})
         size = int(self.headers.get("Content-Length", "0"))
@@ -284,6 +307,21 @@ class Handler(BaseHTTPRequestHandler):
         b = json.loads(self.rfile.read(size)) if size else {}
         if not isinstance(b, dict):
             raise ValueError
+        if path == "/api/chat":
+            token = self.headers.get("Authorization", "").removeprefix("Bearer ")
+            i = token.partition(".")[0]
+            if not re.fullmatch("[a-f0-9]{32}", i) or not secrets.compare_digest(
+                token, chat_token(i)
+            ):
+                raise LookupError
+            with lock(i):
+                c = load(i)
+                if post:
+                    text = b["text"].strip()
+                    if not 0 < len(text) <= 1200:
+                        raise ValueError
+                    deliver(c, text)
+                return self.send(customer_view(c))
         ev = path.startswith("/api/eval/")
         if ev and (not post or os.getenv("ENABLE_EVAL") != "1"):
             raise LookupError
@@ -321,7 +359,10 @@ class Handler(BaseHTTPRequestHandler):
                     unit_cost=float(os.getenv("MESSAGE_COST_INR", "0.25")),
                     scope=scope,
                     showcase=desk() == "showcase",
-                    cases=[{k: r.get(k) for k in keys} for r in rows],
+                    cases=[
+                        dict({k: r.get(k) for k in keys}, chat=chat_token(r["id"]))
+                        for r in rows
+                    ],
                 )
             )
         if path == "/api/fresh" and post and scope == "showcase" and KEY:

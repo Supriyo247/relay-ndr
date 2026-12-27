@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Relay · Delivery chat</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #e9efef;
+      color: #153734;
+      font:
+        15px/1.5 system-ui,
+        sans-serif;
+    }
+    main {
+      display: flex;
+      flex-direction: column;
+      max-width: 530px;
+      height: 100dvh;
+      max-height: 860px;
+      margin: auto;
+      background: #f2f6f4;
+      box-shadow: 0 10px 45px #15373419;
+      overflow: hidden;
+    }
+    header {
+      background: #08574d;
+      color: white;
+      padding: 20px 22px;
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+    strong {
+      display: grid;
+      place-items: center;
+      background: #ccf1e6;
+      color: #0d6259;
+      border-radius: 50%;
+      height: 46px;
+      width: 46px;
+      font-size: 21px;
+    }
+    small,
+    time {
+      display: block;
+      font-size: 12px;
+      color: #64847e;
+    }
+    header small {
+      color: #c2e6dc;
+    }
+    section {
+      flex: 1;
+      overflow: auto;
+      padding: 20px;
+      background-image: radial-gradient(#d5e2dd 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    article {
+      background: white;
+      margin: 12px 0;
+      border-radius: 3px 16px 16px;
+      width: fit-content;
+      max-width: 86%;
+      padding: 11px 14px;
+      box-shadow: 0 1px 3px #1d343115;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+    article.customer {
+      margin-left: auto;
+      background: #c9f5dd;
+      border-radius: 16px 3px 16px 16px;
+    }
+    time {
+      text-align: right;
+      margin-top: 4px;
+      font-size: 11px;
+    }
+    footer {
+      padding: 12px 16px 18px;
+      background: #fff;
+    }
+    form,
+    nav {
+      display: flex;
+      gap: 8px;
+      margin: 10px 0;
+      flex-wrap: wrap;
+    }
+    button,
+    input {
+      font: inherit;
+      border: 1px solid #d3e3df;
+      border-radius: 25px;
+      padding: 10px 15px;
+      background: white;
+      color: #08574d;
+    }
+    input {
+      flex: 1;
+      min-width: 0;
+      font-size: 16px;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    form button {
+      background: #087864;
+      color: white;
+    }
+    nav button {
+      font-size: 13px;
+      padding: 7px 12px;
+    }
+    #info {
+      text-align: center;
+    }
+    #warn {
+      background: #f8efd8;
+      color: #77542a;
+      padding: 7px;
+      text-align: center;
+      font-size: 12px;
+    }
+    @media (min-height: 920px) {
+      main {
+        margin: 28px auto;
+        border-radius: 20px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <strong id="avatar">R</strong>
+      <div>
+        <b id="name">Delivery support</b
+        ><small id="ref">Relay · Connecting</small>
+      </div>
+    </header>
+    <div id="warn">Sandbox chat · Use fictional details only</div>
+    <section id="thread" aria-live="polite"></section>
+    <footer>
+      <small id="info" role="status"></small>
+      <nav id="quick"></nav>
+      <form id="send">
+        <input
+          id="text"
+          aria-label="Message"
+          required
+          maxlength="1200"
+          placeholder="Message…"
+          autocomplete="off"
+        /><button id="go">Send</button>
+      </form>
+      <small>Reply STOP to opt out. Never share an OTP or bank details.</small>
+    </footer>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      token = location.hash.slice(1);
+    let busy = false,
+      seen = "",
+      revision = 0;
+    async function sync(text) {
+      const turn = ++revision;
+      try {
+        const result = await fetch("/api/chat", {
+          method: text ? "POST" : "GET",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + token,
+          },
+          body: text ? JSON.stringify({ text }) : undefined,
+        });
+        if (!result.ok)
+          throw Error(
+            result.status === 503
+              ? "Could not verify the update. Please wait for the desk."
+              : "This link is unavailable. Ask for a fresh chat link.",
+          );
+        const data = await result.json();
+        if (turn !== revision) return;
+        if (text) $("text").value = "";
+        $("name").textContent = data.brand + " · Delivery support";
+        $("avatar").textContent = data.brand[0];
+        $("ref").textContent = "Shipment ending " + data.suffix + " · Relay";
+        const done = ["opted out", "closed", "resolved"].includes(data.status);
+        $("info").textContent =
+          {
+            human: "A desk agent is handling this chat.",
+            review: "Your update needs review.",
+            resolved: "Update recorded.",
+            closed: "Chat closed.",
+            "opted out": "Messages paused.",
+          }[data.status] || "English · हिन्दी · Hinglish · தமிழ்";
+        $("send").hidden = data.status === "opted out";
+        $("quick").replaceChildren();
+        if (data.status === "confirm") {
+          let choices = {
+            ta: ["ஆம்", "இல்லை"],
+            hi: ["हाँ", "नहीं"],
+            hinglish: ["Haan", "Nahi"],
+          }[data.lang] || ["Yes", "No"];
+          for (let choice of choices) {
+            const b = document.createElement("button");
+            b.textContent = choice;
+            b.onclick = () => submit(choice);
+            $("quick").append(b);
+          }
+        }
+        $("text").placeholder = done ? "STOP to opt out" : "Message…";
+        if (seen === data.events.length) return;
+        seen = data.events.length;
+        $("thread").replaceChildren();
+        for (let e of data.events) {
+          const box = document.createElement("article"),
+            stamp = document.createElement("time");
+          box.className = e.who;
+          box.textContent = e.text;
+          stamp.textContent =
+            { desk: "Desk", agent: "Relay", customer: "You" }[e.who] +
+            " · " +
+            new Date(e.at * 1000).toLocaleTimeString("en-IN", {
+              hour: "2-digit",
+              minute: "2-digit",
+            });
+          box.append(stamp);
+          $("thread").append(box);
+        }
+        $("thread").scrollTop = $("thread").scrollHeight;
+      } catch (e) {
+        $("info").textContent = e.message;
+      }
+    }
+    async function submit(text) {
+      if (busy || !text.trim()) return;
+      busy = true;
+      $("go").disabled = true;
+      $("info").textContent = "Checking…";
+      await sync(text);
+      busy = false;
+      $("go").disabled = false;
+    }
+    $("send").onsubmit = (e) => {
+      e.preventDefault();
+      submit($("text").value);
+    };
+    sync();
+    setInterval(() => {
+      if (!busy && !document.hidden) sync();
+    }, 3000);
+  </script>
+</html>

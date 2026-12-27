@@ -520,9 +520,17 @@
             <div>
               <h2 id="brand">Conversation</h2>
               <small id="identity"></small>
+              <a
+                id="link"
+                hidden
+                target="_blank"
+                rel="noopener noreferrer"
+                style="font-size: 12px; color: #08705f; font-weight: 600"
+                >Open customer chat ↗</a
+              >
             </div>
           </div>
-          <button id="take">Take over</button>
+          <button style="flex-shrink: 0" id="take">Take over</button>
         </div>
         <div id="chat" class="scroll chat" aria-live="polite"></div>
         <div class="compose">
@@ -543,7 +551,7 @@
               maxlength="1200"
               required
               autocomplete="off"
-            /><button class="primary" id="send">Send ↗</button>
+            /><button class="primary" id="send">Send</button>
           </form>
         </div>
       </section>
@@ -742,6 +750,7 @@
           "chips",
         ])
           $(k).textContent = "";
+        $("link").hidden = true;
         $("brand").textContent = "Waiting for shipments";
         $("send").disabled = $("take").disabled = $("fresh").disabled = true;
         $("desk").hidden = true;
@@ -750,6 +759,8 @@
       }
       const events = await api("cases/" + id);
       if (v !== version) return;
+      $("link").hidden = !c.chat;
+      $("link").href = "/chat#" + c.chat;
       $("brand").textContent = c.brand;
       $("avatar").textContent = c.brand[0];
       $("identity").textContent = c.awb + " · " + c.lang.toUpperCase();
@@ -777,12 +788,13 @@
       $("take").disabled = closed || c.status === "review" || busy;
       $("desk").hidden = !human;
       $("fresh").disabled = busy || scope === "ops";
-      $("send").disabled = $("message").disabled = busy || closed;
+      $("send").disabled = $("message").disabled =
+        busy || c.status === "opted out";
       $("retry").hidden =
         !["review", "opted out"].includes(c.status) ||
         !events.at(-1).text.includes("TMS unavailable");
       $("hint").textContent = closed
-        ? "Conversation ended. Start a new case to try again."
+        ? "Conversation ended. STOP is still available."
         : human
           ? "Customer simulator · automation paused"
           : "Customer simulator · send a reply";
@@ -895,7 +907,7 @@
       } finally {
         busy = false;
         $("mode").disabled = false;
-        $("send").textContent = "Send ↗";
+        $("send").textContent = "Send";
         await refresh().catch(fail);
       }
     }

@@ -2,7 +2,10 @@
 
 import json
 import re
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+
+import intents
 
 BRANDS = json.loads(Path(__file__).with_name("brands.json").read_text(encoding="utf8"))
 
@@ -10,8 +13,6 @@ BRANDS = json.loads(Path(__file__).with_name("brands.json").read_text(encoding="
 def policy(c):
     return {**BRANDS["default"], **BRANDS.get(c["brand"], {})}
 
-
-from datetime import date, datetime, timedelta, timezone
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -123,7 +124,7 @@ def reply(c, raw, check, write):
         c.pop("pending", None)
         return s("no_promise") + opening(c)
     if pending and re.fullmatch(
-        r"(yes|ok(?:ay)?|correct|confirm(?:ed)?|sure|go ahead|yep|haan?|han|ji|हाँ|हां|जी|ஆம்|சரி)([ ,.।!]*(correct|please|confirm|sahi hai|सही है|சரி|do it|गो अहेड|कर दो|karo|go ahead|that.s right))*[ ,.।!]*",
+        r"(yes|y|yeah|absolutely|ok(?:ay)?|correct|confirm(?:ed)?|sure|go ahead|yep|haan?|han|ji|हाँ|हां|जी|ஆம்|சரி)([ ,.।!]*(correct|please|confirm|sahi hai|theek hai|सही है|ठीक है|சரி|do it|गो अहेड|कर दो|karo|go ahead|that.s right))*[ ,.।!]*",
         text,
     ):
         action, data = pending
@@ -186,7 +187,7 @@ def reply(c, raw, check, write):
             k
             for k, p in [
                 ("morning", "morning|subah|सुबह|காலை"),
-                ("afternoon", "afternoon|dopahar|dopahar|dopaher|दोपहर|மதியம்"),
+                ("afternoon", "afternoon|dopahar|dopaher|dupehar|दोपहर|மதியம்"),
                 ("evening", "evening|shaam|sham|शाम|மாலை"),
             ]
             if has(p)
@@ -194,6 +195,12 @@ def reply(c, raw, check, write):
         None,
     )
     if day or slot:
+        if has(
+            r"not (?:tomorrow|today|in the|morning|evening|afternoon)|don.t come|kal nahi|नहीं आना"
+        ):
+            c.pop("day", None)
+            c.pop("slot", None)
+            return s("date")
         if day and not allowed(day):
             c.pop("day", None)
             return s("reject") + s("date")
@@ -256,4 +263,11 @@ def reply(c, raw, check, write):
                 ", ".join(f[k] for k in ("line1", "landmark", "city", "pincode")),
             )
         return s("ADDRESS_ISSUE")
+    # Fuzzy intent recognition cannot execute an action or fill a field.
+    question = intents.classify(text)
+    if question:
+        c["suggestion"] = question
+        if question == "ADDRESS_ISSUE":
+            c.setdefault("fields", {"city": c["city"]})
+        return s(question)
     return s("redirect") + opening(c)
