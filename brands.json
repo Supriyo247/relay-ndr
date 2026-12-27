@@ -1,0 +1,9 @@
+{
+  "default": {
+    "languages": ["en", "hi", "hinglish", "ta"],
+    "actions": ["reattempt", "address", "payment-mode", "rto"],
+    "tone": "neutral"
+  },
+  "Plum": {"tone": "warm"},
+  "boAt": {"tone": "warm"}
+}

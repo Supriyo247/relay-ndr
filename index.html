@@ -1,0 +1,934 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Relay · Delivery recovery</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f6f8;
+      color: #17263c;
+      font:
+        14px/1.5 Inter,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Arial,
+        sans-serif;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      background: white;
+      border: 1px solid #dae1e9;
+      border-radius: 9px;
+      padding: 9px 12px;
+      max-width: 100%;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button:hover {
+      border-color: #087c69;
+    }
+    button:disabled {
+      opacity: 0.48;
+      cursor: default;
+    }
+    button {
+      font-weight: 600;
+    }
+    header,
+    .flex,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .row {
+      justify-content: space-between;
+    }
+    .wrap {
+      max-width: 1510px;
+      margin: auto;
+      padding: 0 4%;
+    }
+    header {
+      background: #102139;
+      color: white;
+      height: 68px;
+    }
+    header .wrap {
+      width: 100%;
+    }
+    header button,
+    header select {
+      background: #1e324c;
+      color: white;
+      border-color: #394962;
+      font-size: 13px;
+    }
+    .logo {
+      font-size: 23px;
+      letter-spacing: -1px;
+      font-weight: 750;
+    }
+    .logo svg {
+      width: 32px;
+      vertical-align: middle;
+      margin-right: 7px;
+    }
+    .divider {
+      height: 21px;
+      width: 1px;
+      background: #42516a;
+      margin: 0 7px;
+    }
+    small,
+    .muted,
+    time {
+      font-size: 12px;
+      color: #647489;
+    }
+    .title {
+      margin: 26px 0 20px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 28px;
+      letter-spacing: -1px;
+    }
+    h2 {
+      font-size: 16px;
+      letter-spacing: -0.3px;
+    }
+    h3 {
+      font-size: 14px;
+    }
+    .green,
+    .tag {
+      color: #08705f;
+      background: #daf5eb;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .green:before {
+      content: "●";
+      margin-right: 6px;
+    }
+    .metrics,
+    .board {
+      display: grid;
+      gap: 15px;
+    }
+    .metrics {
+      grid-template-columns: repeat(6, 1fr);
+      margin-bottom: 20px;
+    }
+    .card,
+    .metrics > div {
+      background: white;
+      border: 1px solid #dfe5ec;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 2px 4px #14263804;
+    }
+    .metrics > div {
+      padding: 16px 19px;
+    }
+    .metrics b {
+      font-size: 27px;
+      display: block;
+      letter-spacing: -0.9px;
+      margin: 4px 0;
+    }
+    .metrics > div:nth-child(3) {
+      background: #0c6559;
+      color: white;
+    }
+    .metrics > div:nth-child(3) small {
+      color: #c5efe5;
+    }
+    .board {
+      grid-template-columns: minmax(290px, 29fr) minmax(370px, 44fr) minmax(
+          260px,
+          27fr
+        );
+      height: clamp(530px, calc(100vh - 365px), 880px);
+      margin-bottom: 18px;
+    }
+    .card {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .pad {
+      padding: 18px;
+    }
+    .line {
+      border-bottom: 1px solid #e6ebf1;
+    }
+    .scroll {
+      overflow: auto;
+      scrollbar-width: thin;
+      flex: 1;
+    }
+    .filters {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      margin-top: 12px;
+    }
+    .filters input {
+      grid-column: span 2;
+    }
+    .filters > * {
+      min-width: 0;
+      font-size: 13px;
+    }
+    .item {
+      width: 100%;
+      display: block;
+      text-align: left;
+      border: 0;
+      border-radius: 0;
+      border-bottom: 1px solid #ebeff3;
+      padding: 14px 18px;
+      font-weight: 400;
+    }
+    .item:hover {
+      background: #f7f9fc;
+    }
+    .item.selected {
+      background: #edf8f5;
+      box-shadow: inset 3px 0 #078172;
+    }
+    .item p {
+      font-size: 13px;
+      margin: 6px 0 3px;
+    }
+    .tag {
+      background: #eef2f7;
+      color: #52637c;
+      text-transform: capitalize;
+      font-size: 11px;
+    }
+    .resolved {
+      background: #daf5eb;
+      color: #08705f;
+    }
+    .confirm,
+    .review,
+    .human {
+      background: #fff0d6;
+      color: #94500c;
+    }
+    .active {
+      background: #e8edff;
+      color: #3c50a5;
+    }
+    .avatar {
+      display: grid;
+      place-items: center;
+      background: #e2f3ee;
+      color: #106e5b;
+      border-radius: 13px;
+      width: 42px;
+      height: 42px;
+      font-weight: bold;
+      font-size: 18px;
+    }
+    .chat {
+      background: #f2f6f7;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .bubble {
+      width: fit-content;
+      max-width: 85%;
+      padding: 12px 15px;
+      background: #fff;
+      border: 1px solid #e2e7eb;
+      border-radius: 3px 15px 15px 15px;
+      overflow-wrap: anywhere;
+    }
+    .bubble.customer {
+      align-self: flex-end;
+      background: #d5f4e7;
+      border-color: #c6ecdf;
+      border-radius: 15px 3px 15px 15px;
+    }
+    .bubble b {
+      font-size: 12px;
+      color: #08705f;
+    }
+    .bubble p {
+      margin: 4px 0;
+      white-space: pre-wrap;
+    }
+    .bubble time {
+      display: block;
+      text-align: right;
+      font-size: 11px;
+    }
+    .primary {
+      background: #087966;
+      color: #fff;
+      border-color: #087966;
+    }
+    .compose {
+      padding: 14px;
+    }
+    .compose .flex {
+      gap: 7px;
+    }
+    .compose input {
+      flex: 1;
+      min-width: 0;
+    }
+    .chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin: 8px 0;
+    }
+    .chips button {
+      border-radius: 18px;
+      font-size: 12px;
+      color: #106754;
+      padding: 6px 10px;
+    }
+    .details {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 15px;
+    }
+    .details small {
+      display: block;
+    }
+    .event {
+      position: relative;
+      padding: 0 0 19px 20px;
+      border-left: 1px solid #dce4ea;
+      margin-left: 5px;
+      overflow-wrap: anywhere;
+    }
+    .event:before {
+      content: "";
+      position: absolute;
+      left: -5px;
+      top: 5px;
+      width: 9px;
+      height: 9px;
+      background: #07816d;
+      border-radius: 50%;
+      box-shadow: 0 0 0 3px #e4f5f1;
+    }
+    .event:last-child {
+      border: 0;
+    }
+    .event p {
+      font-size: 13px;
+    }
+    .event time {
+      display: block;
+    }
+    .event:first-child {
+      margin-top: 18px;
+    }
+    footer {
+      padding: 0 0 25px;
+    }
+    #error {
+      color: #983512;
+      background: #ffefe1;
+      padding: 10px;
+      margin-bottom: 12px;
+    }
+    #error:empty {
+      display: none;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    #desk {
+      margin-bottom: 10px;
+    }
+    #desk select {
+      width: 100%;
+      min-width: 0;
+    }
+    #take {
+      font-size: 12px;
+    }
+    @media (max-width: 1040px) {
+      .board {
+        grid-template-columns: 36% 1fr;
+        height: auto;
+      }
+      .card {
+        height: 580px;
+      }
+      .card:last-child {
+        grid-column: span 2;
+        height: auto;
+        max-height: 450px;
+      }
+      .metrics {
+        gap: 6px;
+      }
+      .metrics > div {
+        padding: 10px;
+      }
+      .wrap {
+        padding: 0 2%;
+      }
+    }
+    @media (max-width: 720px) {
+      header .sub,
+      .divider,
+      .metrics small,
+      .title .green {
+        display: none;
+      }
+      .board {
+        display: flex;
+        flex-direction: column;
+      }
+      .card:first-child {
+        height: 310px;
+      }
+      .metrics {
+        grid-template-columns: repeat(3, 1fr);
+        font-size: 12px;
+      }
+      .metrics > div:nth-child(n + 4) {
+        grid-column: span 1;
+      }
+      .metrics b {
+        font-size: 21px;
+      }
+      .wrap {
+        padding: 0 12px;
+      }
+      .pad {
+        padding: 13px;
+      }
+      .title {
+        margin: 18px 0;
+      }
+      h1 {
+        font-size: 23px;
+      }
+      header .flex {
+        gap: 5px;
+      }
+      header select {
+        width: 118px;
+      }
+      .logo {
+        font-size: 20px;
+      }
+      .card:nth-child(2) {
+        height: 540px;
+      }
+      .chat {
+        padding: 12px;
+      }
+    }
+  </style>
+  <header>
+    <div class="wrap row">
+      <div class="flex">
+        <div class="logo">
+          <svg
+            viewBox="0 0 32 32"
+            fill="none"
+            stroke="#64e6bc"
+            stroke-width="5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M4 9h22l-6-6M28 23H6l6 6M5 16h15" /></svg
+          >Relay
+        </div>
+        <span class="divider"></span
+        ><span class="sub">Last-mile operations</span>
+      </div>
+      <div class="flex">
+        <select id="mode" aria-label="Workspace">
+          <option value="">Demo workspace</option>
+          <option value="showcase" id="show" hidden>TMS sandbox</option>
+          <option value="ops">Private desk</option></select
+        ><button id="fresh">+ New case</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="title row">
+      <div>
+        <h1>Delivery recovery</h1>
+        <p class="muted" id="context"></p>
+      </div>
+      <span class="green" id="sync">Connecting</span>
+    </div>
+    <div id="error" role="alert"></div>
+    <div class="metrics" id="metrics"></div>
+    <div class="board">
+      <section class="card">
+        <div class="pad line">
+          <div class="row">
+            <h2>Shipment queue</h2>
+            <span id="total" class="tag"></span>
+          </div>
+          <div class="filters">
+            <input
+              id="search"
+              placeholder="Search AWB, brand or city"
+              aria-label="Search shipments"
+            /><select id="status" aria-label="Status">
+              <option value="">All statuses</option></select
+            ><select id="reason" aria-label="Failure reason">
+              <option value="">All reasons</option>
+            </select>
+          </div>
+        </div>
+        <div class="scroll" id="list"></div>
+      </section>
+      <section class="card">
+        <div class="row pad line">
+          <div class="flex">
+            <span class="avatar" id="avatar"></span>
+            <div>
+              <h2 id="brand">Conversation</h2>
+              <small id="identity"></small>
+            </div>
+          </div>
+          <button id="take">Take over</button>
+        </div>
+        <div id="chat" class="scroll chat" aria-live="polite"></div>
+        <div class="compose">
+          <div id="desk" class="flex" hidden>
+            <select id="template" aria-label="Desk response">
+              <option>I am checking with the courier.</option>
+              <option>Please confirm a convenient delivery time.</option>
+              <option>Thank you for your patience.</option></select
+            ><button id="respond">Reply</button>
+          </div>
+          <small id="hint">Customer simulator</small>
+          <div class="chips" id="chips"></div>
+          <form class="flex" id="form">
+            <input
+              id="message"
+              placeholder="Type as the customer…"
+              aria-label="Customer message"
+              maxlength="1200"
+              required
+              autocomplete="off"
+            /><button class="primary" id="send">Send ↗</button>
+          </form>
+        </div>
+      </section>
+      <section class="card">
+        <div class="pad line">
+          <div class="row">
+            <h2>Shipment details</h2>
+            <span id="badge"></span>
+          </div>
+          <div id="details" class="details"></div>
+        </div>
+        <div class="scroll pad">
+          <h2>Activity timeline</h2>
+          <div id="timeline"></div>
+          <button id="retry" hidden>Retry saved write</button>
+        </div>
+      </section>
+    </div>
+    <footer class="muted">
+      Rescued = confirmed reattempt, address or payment change ÷ contacted
+      shipments. Delivery success requires a subsequent courier scan. Cost uses
+      an assumed ₹<span id="rate">0.25</span> per outbound message.
+    </footer>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      esc = (t) =>
+        String(t ?? "").replace(
+          /[&<>"']/g,
+          (x) => "&#" + x.charCodeAt(0) + ";",
+        );
+    const labels = {
+      CUSTOMER_NOT_REACHABLE: "Customer unreachable",
+      COD_NOT_READY: "Cash unavailable",
+      ADDRESS_ISSUE: "Address issue",
+      FUTURE_DELIVERY_REQUESTED: "Later delivery",
+      CUSTOMER_REFUSED: "Delivery refused",
+    };
+    for (let [k, v] of Object.entries(labels))
+      $("reason").add(new Option(v, k));
+    for (let s of [
+      "waiting",
+      "active",
+      "confirm",
+      "resolved",
+      "human",
+      "review",
+      "closed",
+      "opted out",
+    ])
+      $("status").add(new Option(s[0].toUpperCase() + s.slice(1), s));
+    let cost = 0,
+      cases = [],
+      id = "",
+      auth = "",
+      scope = "",
+      busy = false,
+      last = "",
+      version = 0;
+    const current = () => cases.find((c) => c.id === id),
+      tag = (c) =>
+        '<span class="tag ' + esc(c.status) + '">' + esc(c.status) + "</span>";
+    const clock = (t) =>
+      new Date(t * 1000).toLocaleTimeString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    async function api(url, b) {
+      const r = await fetch("/api/" + url, {
+        method: b ? "POST" : "GET",
+        headers: {
+          "Content-Type": "application/json",
+          ...(auth ? { Authorization: "Bearer " + auth } : {}),
+        },
+        body: b ? JSON.stringify(b) : undefined,
+      });
+      if (!r.ok)
+        throw Error(
+          r.status === 403
+            ? "Invalid desk token."
+            : r.status === 503
+              ? "TMS unavailable. Check the timeline before retrying."
+              : "Request failed (" +
+                r.status +
+                "). Refresh the queue and try again.",
+        );
+      return r.json();
+    }
+    function queue() {
+      let q = $("search").value.toLowerCase();
+      let rows = cases.filter(
+        (c) =>
+          (c.awb + " " + c.brand + " " + c.city).toLowerCase().includes(q) &&
+          (!$("status").value || c.status === $("status").value) &&
+          (!$("reason").value || c.reason === $("reason").value),
+      );
+      $("total").textContent = rows.length;
+      $("list").innerHTML =
+        rows
+          .slice(0, limit)
+          .map(
+            (c) =>
+              '<button class="item ' +
+              (id === c.id ? "selected" : "") +
+              '" data-id="' +
+              c.id +
+              '"><div class="row"><b>' +
+              esc(c.brand) +
+              "</b>" +
+              tag(c) +
+              "</div><p>" +
+              esc(labels[c.reason] || c.reason) +
+              "</p><small>" +
+              esc(c.awb) +
+              " · " +
+              esc(c.city) +
+              " · " +
+              esc(c.lang.toUpperCase()) +
+              "</small></button>",
+          )
+          .join("") +
+          (rows.length > limit ? '<button id="more">Show more</button>' : "") ||
+        '<p class="pad muted">No matching shipments</p>';
+    }
+    let limit = 60;
+    $("list").onclick = (e) => {
+      let b = e.target.closest("button");
+      if (!b || busy) return;
+      if (b.id === "more") {
+        limit += 60;
+        queue();
+        return;
+      }
+      id = b.dataset.id;
+      $("message").value = "";
+      queue();
+      detail().catch(fail);
+    };
+    for (let k of ["search", "status", "reason"])
+      $(k).oninput = () => {
+        limit = 60;
+        queue();
+      };
+    function stats() {
+      const n = cases.length,
+        done = cases.filter((c) => c.status === "resolved"),
+        saved = done.filter((c) => c.action !== "rto").length;
+      const mins = done
+          .map((c) => (c.finished - c.created) / 60)
+          .sort((a, b) => a - b),
+        m = mins.length;
+      const median = m
+        ? (
+            (mins[Math.floor(m / 2)] + mins[Math.floor((m - 1) / 2)]) /
+            2
+          ).toFixed(1) + "m"
+        : "—";
+      $("metrics").innerHTML = [
+        ["Contacted", n, cases.filter((c) => c.replied).length + " replied"],
+        ["Resolved", m, "Includes returns"],
+        [
+          "Rescued",
+          n ? Math.round((saved / n) * 1000) / 10 + "%" : "—",
+          saved + " shipments",
+        ],
+        ["Median resolution", median, "Target under 2h"],
+        [
+          "Desk queue",
+          cases.filter((c) => ["human", "review"].includes(c.status)).length,
+          "Human or review",
+        ],
+        [
+          "Est. cost / rescue",
+          saved ? "₹" + (cost / saved).toFixed(2) : "—",
+          "Messaging only",
+        ],
+      ]
+        .map(
+          ([l, v, t]) =>
+            "<div>" + l + "<b>" + v + "</b><small>" + t + "</small></div>",
+        )
+        .join("");
+    }
+    async function detail() {
+      const c = current(),
+        v = ++version;
+      if (!c) {
+        for (let k of [
+          "chat",
+          "identity",
+          "avatar",
+          "badge",
+          "details",
+          "timeline",
+          "chips",
+        ])
+          $(k).textContent = "";
+        $("brand").textContent = "Waiting for shipments";
+        $("send").disabled = $("take").disabled = $("fresh").disabled = true;
+        $("desk").hidden = true;
+        last = "";
+        return;
+      }
+      const events = await api("cases/" + id);
+      if (v !== version) return;
+      $("brand").textContent = c.brand;
+      $("avatar").textContent = c.brand[0];
+      $("identity").textContent = c.awb + " · " + c.lang.toUpperCase();
+      $("badge").innerHTML = tag(c);
+      $("details").innerHTML = [
+        ["Destination", c.city],
+        ["Reason", labels[c.reason]],
+        [
+          "Outcome",
+          {
+            "payment-mode": "Link requested",
+            rto: "Return confirmed",
+            address: "Address updated",
+            reattempt: "Scheduled",
+            "opt-out": "Opted out",
+          }[c.action] || "Pending",
+        ],
+        ["Channel", "Web chat"],
+      ]
+        .map(([k, x]) => "<div><small>" + k + "</small>" + esc(x) + "</div>")
+        .join("");
+      const human = c.status === "human",
+        closed = ["closed", "opted out", "resolved"].includes(c.status);
+      $("take").textContent = human ? "Resume agent" : "Take over";
+      $("take").disabled = closed || c.status === "review" || busy;
+      $("desk").hidden = !human;
+      $("fresh").disabled = busy || scope === "ops";
+      $("send").disabled = $("message").disabled = busy || closed;
+      $("retry").hidden =
+        !["review", "opted out"].includes(c.status) ||
+        !events.at(-1).text.includes("TMS unavailable");
+      $("hint").textContent = closed
+        ? "Conversation ended. Start a new case to try again."
+        : human
+          ? "Customer simulator · automation paused"
+          : "Customer simulator · send a reply";
+      let prompts =
+        c.status === "confirm"
+          ? ["Yes, correct", "No"]
+          : {
+              ADDRESS_ISSUE: ["Flat 12, Park Road, near SBI ATM, pin 560038"],
+              COD_NOT_READY: ["Pay online", "Kal shaam"],
+              CUSTOMER_REFUSED: ["Cancel it", "Tomorrow morning"],
+            }[c.reason] || [
+              "Tomorrow morning",
+              "Kal shaam",
+              "परसों सुबह",
+              "நாளை மாலை",
+            ];
+      $("chips").replaceChildren();
+      if (!closed && !human)
+        for (let t of [...prompts, "STOP"]) {
+          let b = document.createElement("button");
+          b.textContent = t;
+          b.onclick = () => {
+            $("message").value = t;
+            $("message").focus();
+          };
+          $("chips").append(b);
+        }
+      if (last === id + events.length) return;
+      last = id + events.length;
+      $("chat").innerHTML = events
+        .filter((e) => e.who !== "system")
+        .map(
+          (e) =>
+            '<div class="bubble ' +
+            e.who +
+            '"><b>' +
+            { agent: "Relay", desk: "Ops desk", customer: "Customer" }[e.who] +
+            "</b><p>" +
+            esc(e.text) +
+            "</p><time>" +
+            clock(e.at) +
+            "</time></div>",
+        )
+        .join("");
+      $("chat").scrollTop = $("chat").scrollHeight;
+      $("timeline").innerHTML = events
+        .reverse()
+        .map(
+          (e) =>
+            '<div class="event"><time>' +
+            clock(e.at) +
+            " IST</time><p>" +
+            esc(
+              e.who === "system"
+                ? e.text
+                : {
+                    customer: "Customer replied",
+                    agent: "Agent message sent",
+                    desk: "Desk replied",
+                  }[e.who],
+            ) +
+            "</p></div>",
+        )
+        .join("");
+    }
+    async function refresh() {
+      const token = auth,
+        r = await api("cases");
+      if (auth !== token) return;
+      $("rate").textContent = r.unit_cost;
+      cost = r.unit_cost * r.outbound;
+      cases = r.cases;
+      scope = r.scope;
+      $("show").hidden = !r.showcase;
+      $("context").textContent =
+        scope === "demo"
+          ? "Simulated writes · Use fictional details only." +
+            (r.showcase ? " Choose TMS sandbox for real sandbox writes." : "")
+          : scope === "showcase"
+            ? "Live sandbox · Shared synthetic shipments. Use fictional details only."
+            : "Private desk · Connected TMS";
+      if (!current())
+        id = (cases.find((c) => c.status === "waiting") || cases[0])?.id || "";
+      stats();
+      queue();
+      await detail();
+      $("sync").textContent = "Synced · " + clock(Date.now() / 1000) + " IST";
+    }
+    function fail(e) {
+      $("error").textContent = e.message;
+      $("sync").textContent = "Check connection";
+    }
+    async function act(op, b = {}, url) {
+      if (busy || !id) return;
+      busy = true;
+      $("mode").disabled = true;
+      $("error").textContent = "";
+      $("send").disabled = true;
+      $("send").textContent = "…";
+      try {
+        let r = await api(url || "cases/" + id + "/" + op, b);
+        if (r.id) {
+          id = r.id;
+          for (let k of ["search", "status", "reason"]) $(k).value = "";
+          $("list").scrollTop = 0;
+        }
+        $("message").value = "";
+      } catch (e) {
+        fail(e);
+      } finally {
+        busy = false;
+        $("mode").disabled = false;
+        $("send").textContent = "Send ↗";
+        await refresh().catch(fail);
+      }
+    }
+    $("form").onsubmit = (e) => {
+      e.preventDefault();
+      act("messages", { text: $("message").value });
+    };
+    $("respond").onclick = () => act("operator", { text: $("template").value });
+    $("take").onclick = () =>
+      act(current().status === "human" ? "resume" : "takeover");
+    $("retry").onclick = () => act("retry");
+    $("fresh").onclick = () =>
+      act("", { id }, scope === "demo" ? "demo" : "fresh");
+    $("mode").onchange = async () => {
+      auth =
+        $("mode").value === "ops"
+          ? prompt("Enter your private OPS_TOKEN") || ""
+          : $("mode").value;
+      id = "";
+      $("error").textContent = "";
+      $("message").value = "";
+      try {
+        await refresh();
+      } catch (e) {
+        auth = "";
+        $("mode").value = "";
+        fail(e);
+        await refresh();
+      }
+    };
+    refresh().catch(fail);
+    setInterval(() => {
+      if (!busy) refresh().catch(fail);
+    }, 7000);
+  </script>
+</html>

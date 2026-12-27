@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: relay-ndr
+    runtime: python
+    plan: free
+    buildCommand: python -m compileall -q agent.py server.py tms.py
+    startCommand: python server.py
+    healthCheckPath: /health
+    envVars:
+      - key: ENABLE_EVAL
+        value: "1"
+      - key: OPS_TOKEN
+        generateValue: true
+      - key: AUTO_SANDBOX
+        value: "1"
