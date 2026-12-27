@@ -209,3 +209,28 @@ class DeliveryTests(unittest.TestCase):
         self.assertNotIn("tenant", view)
         self.assertNotIn("id", view)
         self.assertTrue(all(e["who"] != "system" for e in view["events"]))
+
+    def test_readback_excludes_address_and_detail(self):
+        c = server.start(self.row, "fake", "ops")
+        with patch(
+            "tms.call",
+            return_value={
+                "awb": "awb1",
+                "address": {"line1": "private"},
+                "timeline": [{"event": "ADDRESS_UPDATED", "detail": "private"}],
+            },
+        ):
+            result = server.readback(c)
+        self.assertNotIn("private", json.dumps(result))
+        self.assertEqual(result["events"][0]["event"], "ADDRESS_UPDATED")
+
+    def test_pin_lookup_outage_is_recoverable(self):
+        self.c = server.start(
+            dict(self.row, reason_code="ADDRESS_ISSUE"), "fake", "eval"
+        )
+        with patch("tms.call", side_effect=[tms.TmsError(503), {"serviceable": True}]):
+            with self.assertRaises(tms.TmsError):
+                self.send("110016")
+            self.assertEqual(self.c["status"], "active")
+            self.send("Flat 4, Rose Road, near School, pin 110016")
+            self.assertEqual(self.c["status"], "confirm")

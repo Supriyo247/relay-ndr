@@ -562,6 +562,24 @@
             <span id="badge"></span>
           </div>
           <div id="details" class="details"></div>
+          <button
+            id="verify"
+            style="width: 100%; margin-top: 12px; color: #076853"
+            hidden
+          >
+            Verify in TMS
+          </button>
+          <div
+            id="proof"
+            class="muted"
+            aria-live="polite"
+            style="
+              white-space: pre-line;
+              max-height: 115px;
+              overflow: auto;
+              overflow-wrap: anywhere;
+            "
+          ></div>
         </div>
         <div class="scroll pad">
           <h2>Activity timeline</h2>
@@ -716,7 +734,7 @@
         [
           "Rescued",
           n ? Math.round((saved / n) * 1000) / 10 + "%" : "—",
-          saved + " shipments",
+          saved + (saved === 1 ? " shipment" : " shipments"),
         ],
         ["Median resolution", median, "Target under 2h"],
         [
@@ -739,6 +757,15 @@
     async function detail() {
       const c = current(),
         v = ++version;
+      $("verify").hidden = !c || scope === "demo";
+      if (
+        $("proof").dataset.id !== id ||
+        $("proof").dataset.action !== c?.action
+      ) {
+        $("proof").textContent = "";
+        $("proof").dataset.id = id;
+        $("proof").dataset.action = c?.action || "";
+      }
       if (!c) {
         for (let k of [
           "chat",
@@ -911,6 +938,38 @@
         await refresh().catch(fail);
       }
     }
+    $("verify").onclick = async () => {
+      const shipment = id;
+      $("verify").disabled = true;
+      $("proof").textContent = "Reading the TMS…";
+      try {
+        const r = await api("cases/" + shipment + "/verify");
+        if (shipment !== id) return;
+        const state = [
+          r.status,
+          r.date,
+          r.slot,
+          r.payment,
+          r.opted_out ? "Opted out" : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        $("proof").textContent = [
+          "TMS at " + clock(Date.now() / 1000) + " IST",
+          state,
+          ...r.events
+            .reverse()
+            .map(
+              (e) =>
+                (e.at ? clock(Date.parse(e.at) / 1000) + " · " : "") + e.event,
+            ),
+        ].join("\n");
+      } catch (e) {
+        if (shipment === id) $("proof").textContent = e.message;
+      } finally {
+        $("verify").disabled = false;
+      }
+    };
     $("form").onsubmit = (e) => {
       e.preventDefault();
       act("messages", { text: $("message").value });
@@ -938,7 +997,15 @@
         await refresh();
       }
     };
-    refresh().catch(fail);
+    if (location.hash === "#sandbox") {
+      auth = "showcase";
+      $("mode").value = "showcase";
+    }
+    refresh().catch((e) => {
+      auth = "";
+      $("mode").value = "";
+      refresh().catch(fail);
+    });
     setInterval(() => {
       if (!busy) refresh().catch(fail);
     }, 7000);

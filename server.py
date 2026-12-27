@@ -132,6 +132,28 @@ def init():
         )
 
 
+def readback(c):
+    """Read from the transport system on demand. Never expose raw detail/PII."""
+    key = vault.get(c["tenant"])
+    if not key:
+        raise tms.TmsError(503)
+    r = tms.call(key, "shipments/" + c["awb"])
+    if r.get("awb") != c["awb"]:
+        raise tms.TmsError(502)
+    booking = r.get("next_attempt") or {}
+    return {
+        "status": r.get("status"),
+        "slot": booking.get("slot"),
+        "date": booking.get("date"),
+        "payment": r.get("payment_mode"),
+        "opted_out": bool(r.get("opted_out")),
+        "events": [
+            {"at": item.get("at"), "event": item.get("event")}
+            for item in r.get("timeline", [])
+        ],
+    }
+
+
 def commit(c):
     action, data, token = c["outbox"]
     if c["scope"] != "demo":
@@ -200,7 +222,11 @@ def deliver(c, text):
             msg = agent.reply(c, text, check, write)
     except (tms.TmsError, KeyError) as e:
         c["status"] = "opted out" if c["status"] == "opted out" else "review"
-        event(c, "system", "TMS unavailable · verify before retry")
+        if "outbox" in c:
+            event(c, "system", "TMS unavailable · verify before retry")
+        else:
+            c["status"] = "active"
+            event(c, "system", "PIN check unavailable · ask customer to resend PIN")
         save(c)
         raise tms.TmsError(503) from e
     event(c, "agent", msg)
@@ -414,7 +440,7 @@ class Handler(BaseHTTPRequestHandler):
                 )
             )
         m = re.fullmatch(
-            r"/api/(eval/conversations|cases)/([a-f0-9]{32})(?:/(messages|takeover|resume|operator|retry))?",
+            r"/api/(eval/conversations|cases)/([a-f0-9]{32})(?:/(messages|takeover|resume|operator|retry|verify))?",
             path,
         )
         if not m:
@@ -427,6 +453,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise LookupError
             elif c["scope"] != scope:
                 raise LookupError
+            if op == "verify" and not post and scope in ("showcase", "ops"):
+                return self.send(readback(c))
             if not post and not op:
                 return self.send(c["events"])
             if not post:
@@ -451,6 +479,9 @@ class Handler(BaseHTTPRequestHandler):
                 and c["status"] in ("waiting", "confirm", "active", "human")
                 and "outbox" not in c
             ):
+                c.pop("pending", None)
+                c.pop("slot", None)
+                c.pop("day", None)
                 c["status"] = "human" if op == "takeover" else "active"
                 event(
                     c,

@@ -2,12 +2,12 @@
 
 A failed delivery starts a multilingual web chat. The customer confirms a new attempt, fixes an address, requests a prepaid link or confirms a return. The desk sees each step and can take over. Relay uses local language processing and a fixed set of TMS actions.
 
-[Architecture](ARCHITECTURE.md) · [Discovery note](docs/discovery.md) · [Deploy on Render](https://render.com/deploy?repo=https://github.com/Supriyo247/relay-ndr)
+[Live desk](https://relay-ndr-j2l6.onrender.com/) · [TMS sandbox](https://relay-ndr-j2l6.onrender.com/#sandbox) · [Architecture](ARCHITECTURE.md) · [Discovery note](docs/discovery.md) · [Deploy on Render](https://render.com/deploy?repo=https://github.com/Supriyo247/relay-ndr)
 
 ## Try it in 90 seconds
 
 1. Open the app. No login is needed for synthetic data. **Demo workspace** uses simulated writes. **TMS sandbox** uses a disposable external tenant when AUTO_SANDBOX is enabled. Initial population takes time.
-2. Pick an unreachable shipment. Choose **New case** if the selected chat has ended or been handed off. Open **Open customer chat** in a second tab. Send “kal shaam” and check the date. If tomorrow is Sunday use “parso shaam”. Change the slot before confirming, then reply “Haan”. Check the activity timeline in the desk.
+2. Pick an unreachable shipment. Choose **New case** if the selected chat has ended or been handed off. Open **Open customer chat** in a second tab. Send “kal shaam” and check the date. If tomorrow is Sunday use “parso shaam”. Change the slot before confirming, then reply “Haan”. Check the activity timeline in the desk. In TMS sandbox, press **Verify in TMS** to read the courier system directly. This view excludes raw address details.
 3. Filter for address issues. Try “Flat 12, Park Road, near SBI ATM, pin 56003”, then “560038”. The app should keep the other fields and ask for confirmation.
 4. Take over another case. Send a desk template. Try STOP from the customer tab. The desk must stop responding. Use only fictional data in both public workspaces.
 
@@ -59,7 +59,7 @@ python evaluate.py /path/to/sample_conversations.jsonl
 
 Get the [pilot pack](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797841775583-dellivery_pack_v1.1.zip) separately. Public source excludes datasets, customer files, keys and databases.
 
-17 regression tests cover concurrent confirmation, lost acknowledgements, retry keys, rate limits, handoff, consent and safety. Offline development replay passed 300/300 supplied examples after iteration. The harness fixes Monday 28 Dec 2026 as the reference day and accepts well-formed PINs offline. It checks actions, slot/date, address fields, invalid PIN prompts and silent-case transitions. It does not estimate hidden-test accuracy. Live sandbox checks separately observed REATTEMPT_SCHEDULED, ADDRESS_UPDATED, PAYMENT_LINK_SENT, RTO_CONFIRMED and CUSTOMER_OPTED_OUT.
+19 regression tests cover concurrent confirmation, lost acknowledgements, retry keys, rate limits, handoff, consent and safety. Offline development replay passed 300/300 supplied examples after iteration. The harness fixes Monday 28 Dec 2026 as the reference day and accepts well-formed PINs offline. It checks actions, slot/date, address fields, invalid PIN prompts and silent-case transitions. It does not estimate hidden-test accuracy. Live sandbox checks separately observed REATTEMPT_SCHEDULED, ADDRESS_UPDATED, PAYMENT_LINK_SENT, RTO_CONFIRMED and CUSTOMER_OPTED_OUT.
 
 ## Status and limitations
 
